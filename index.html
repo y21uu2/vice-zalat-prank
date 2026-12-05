@@ -49,7 +49,7 @@ input[type=range]{width:100%;accent-color:#ff3d8b;height:34px}
 @keyframes fi{to{opacity:1}}
 /* trailer */
 #trailer{background:#000;padding:0;z-index:10}
-#yt{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+#ywrap{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;background:#000}#ywrap iframe,#ytp{position:absolute;inset:0;width:100%;height:100%;border:0}#unmute{position:absolute;left:50%;transform:translateX(-50%);bottom:16%;z-index:5;font-size:17px;padding:12px 22px;animation:pu 1.2s infinite}@keyframes pu{50%{transform:translateX(-50%) scale(1.07)}}#poster{position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;background:#000}#poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.45}#poster .btn{position:relative}
 #sub{background:#000000cc;z-index:20}
 /* wasted */
 #wasted{background:#000000f2;z-index:30}
@@ -221,17 +221,40 @@ $("tbr").addEventListener("input",function(){$("bright").style.opacity=(this.val
 $("agree").addEventListener("change",function(){$("legalgo").disabled=!this.checked;beep(600,.06)});
 $("legalgo").addEventListener("click",function(){$("bright").style.opacity=0;beep(300,.2,"sawtooth");show("intro");setTimeout(startTrailer,3600);});
 
-// 6 trailer (official, embedded)
-var subTimer=null;
+// 6 trailer (official, embedded via YouTube IFrame API)
+var subTimer=null,failTimer=null,player=null,playing=false,subShown=false,apiReq=false;
 function startTrailer(){
-  var t=$("trailer");
-  t.innerHTML='<iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+VIDEO+'?autoplay=1&controls=0&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3&disablekb=1"></iframe>';
+  playing=false;subShown=false;
+  $("trailer").innerHTML='<div id="ywrap"><div id="ytp"></div></div><button id="unmute" class="btn alt" style="display:none">🔊 دوس لتشغيل الصوت</button><div id="poster" style="display:none"><img id="pimg" alt=""><button class="btn" id="watch">▶ شوف الفيديو</button></div>';
+  $("pimg").src="https://i.ytimg.com/vi/"+VIDEO+"/hqdefault.jpg";
+  $("watch").addEventListener("click",function(){window.open("https://www.youtube.com/watch?v="+VIDEO,"_blank","noopener");});
+  $("unmute").addEventListener("click",function(){try{player.unMute();player.setVolume(100);}catch(e){}$("unmute").style.display="none";});
   show("trailer");
+  failTimer=setTimeout(fallback,9000);
+  if(window.YT&&YT.Player){makePlayer()}
+  else{window.onYouTubeIframeAPIReady=makePlayer;if(!apiReq){apiReq=true;var sc=document.createElement("script");sc.src="https://www.youtube.com/iframe_api";sc.onerror=fallback;document.head.appendChild(sc);}}
+}
+function makePlayer(){
+  try{
+    player=new YT.Player("ytp",{width:"100%",height:"100%",videoId:VIDEO,
+      playerVars:{autoplay:1,mute:1,controls:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:0},
+      events:{
+        onReady:function(e){try{e.target.mute();e.target.playVideo();}catch(x){}},
+        onStateChange:function(e){
+          if(e.data===1&&!playing){playing=true;clearTimeout(failTimer);$("unmute").style.display="block";subTimer=setTimeout(showSub,6500);}
+        },
+        onError:fallback
+      }});
+  }catch(e){fallback()}
+}
+function fallback(){
+  if(playing||subShown||!$("poster"))return;
+  clearTimeout(failTimer);$("poster").style.display="flex";$("ywrap").style.display="none";$("unmute").style.display="none";
   subTimer=setTimeout(showSub,6500);
 }
 // 7 subscribe
 function showSub(){
-  $("trailer").classList.add("on");$("sub").classList.add("on");beep(220,.25,"sawtooth",.05);
+  subShown=true;$("trailer").classList.add("on");$("sub").classList.add("on");beep(220,.25,"sawtooth",.05);
 }
 var nm=0;
 $("nope").addEventListener("click",function(){
@@ -244,7 +267,7 @@ $("subbtn").addEventListener("click",function(){window.open(CHANNEL,"_blank","no
 // 8 wasted
 var cd=null;
 function wasted(){
-  clearTimeout(subTimer);$("trailer").innerHTML="";
+  clearTimeout(subTimer);clearTimeout(failTimer);try{player&&player.destroy()}catch(e){}player=null;$("trailer").innerHTML="";
   var n=1;try{n=(parseInt(localStorage.getItem("zv")||"0",10)||0)+1;localStorage.setItem("zv",n)}catch(e){}
   $("cnt").textContent="ده عدد المرات اللي اتشمت فيها: "+n;
   show("wasted");beep(110,.6,"sawtooth",.08);
